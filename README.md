@@ -66,6 +66,9 @@ docker build -t hackground-demo .
 docker run -p 3000:3000 -v hackground-state:/app/.feltkit hackground-demo
 ```
 
+On Fly.io, run `fly deploy` (uses [fly.toml](fly.toml)). Do not use `feltkit fly deploy`: it builds FeltKit's production
+artifact, which has no demo people and no demo data.
+
 This is a demo, not a production configuration. FeltKit's development mode has no real sign-in: **anyone with the URL can
 act as any demo person, including the platform administrator**, and the data is throwaway. Do not put real data in it.
 Terminate HTTPS in front of it, and do not publish the dashboard admin token (`.feltkit/development/admin-token`).

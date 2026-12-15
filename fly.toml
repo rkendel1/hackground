@@ -1,0 +1,36 @@
+# Hackground demo on Fly.io. Deploy with `fly deploy` (NOT `feltkit fly deploy`: that builds FeltKit's production
+# artifact, which has no demo people and no demo data). This builds ./Dockerfile, which runs `npm run demo`.
+app = "hackground"
+primary_region = "iad"
+kill_signal = "SIGTERM"
+kill_timeout = "30s"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "3000"
+
+# Demo state (.feltkit/development) lives on the existing volume, so the data survives restarts.
+# Delete the volume's contents (or the volume) to re-seed from scratch.
+[mounts]
+  source = "hackground_data"
+  destination = "/app/.feltkit"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "40s"
+    interval = "15s"
+    method = "GET"
+    path = "/_feltkit/health"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
