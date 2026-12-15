@@ -56,6 +56,20 @@ To start empty, set `HACKGROUND_NO_SEED=1`. To reset, delete `.feltkit/developme
 server that is already running (any address), use `node scripts/seed.ts [http://host:port]`; run directly it does not
 check for existing data, so use it on a fresh state.
 
+### Deploying the demo
+
+The public demo runs the same thing as `npm run dev`: FeltKit's development environment, with the person picker and
+the demo data, on all interfaces. `npm run demo` does that (it honours `PORT`), and the [Dockerfile](Dockerfile) wraps it.
+
+```bash
+docker build -t hackground-demo .
+docker run -p 3000:3000 -v hackground-state:/app/.feltkit hackground-demo
+```
+
+This is a demo, not a production configuration. FeltKit's development mode has no real sign-in: **anyone with the URL can
+act as any demo person, including the platform administrator**, and the data is throwaway. Do not put real data in it.
+Terminate HTTPS in front of it, and do not publish the dashboard admin token (`.feltkit/development/admin-token`).
+
 ### Screenshots
 
 With the app running and seeded:

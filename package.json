@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "demo": "node scripts/dev.mjs --host 0.0.0.0",
     "build": "feltkit build",
     "start": "feltkit start",
     "test": "feltkit test",
