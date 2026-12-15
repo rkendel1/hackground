@@ -10,7 +10,7 @@ shared/         Pure TypeScript used by server and client: lifecycle, windows, s
 feltkit/        Collections (app.ts) and functions, one module per domain. _access.ts holds every
                 resource-level authorization rule.
 tests/          createTestApp integration tests (acceptance, integrity/security) and unit tests of shared rules.
-scripts/        seed.ts (drives the real HTTP API), screenshots.mjs (Playwright walkthrough).
+scripts/        dev.mjs (npm run dev: starts FeltKit, seeds an empty state), seed.ts (drives the real HTTP API), screenshots.mjs (Playwright walkthrough).
 ```
 
 ## Authorization: two layers, both on the server

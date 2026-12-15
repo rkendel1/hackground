@@ -44,20 +44,17 @@ In development, the header has a person picker: act as any seeded person, or as 
 
 ### Demo data
 
-With `npm run dev` running, in another terminal:
-
-```bash
-node scripts/seed.ts
-```
-
-The seed acts through the app's HTTP API as those people, so every rule applies to it. Run it on a fresh state;
-it creates:
+`npm run dev` loads the demo data automatically the first time it starts on an empty state, and leaves existing
+state alone on later starts. It acts through the app's HTTP API as the people above, so every rule applies to it.
+It creates:
 - **Aurora Climate Jam**: finished, winners published.
 - **Open Data Sprint**: live, with teams, a draft, a pending registration and a scheduled announcement.
 - **Northern Lights Hack**: registration open.
 - **Fjord Internal Ideathon**: a draft.
 
-To seed another address, pass it: `node scripts/seed.ts http://host:port` (the screenshot script takes the same argument).
+To start empty, set `HACKGROUND_NO_SEED=1`. To reset, delete `.feltkit/development/` and start again. To seed a
+server that is already running (any address), use `node scripts/seed.ts [http://host:port]`; run directly it does not
+check for existing data, so use it on a fresh state.
 
 ### Screenshots
 

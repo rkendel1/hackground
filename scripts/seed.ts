@@ -10,9 +10,10 @@
  * state: slugs are unique, so a second run stops at the first duplicate.
  */
 import { createClient, type FeltKitClient } from "@feltdb/feltkit/client";
+import { pathToFileURL } from "node:url";
 import { api } from "../feltkit/_generated/api.ts";
 
-const URL_ = process.argv[2] ?? "http://localhost:3000";
+let URL_ = "http://localhost:3000";
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const clients = new Map<string, FeltKitClient>();
@@ -74,6 +75,19 @@ const PROFILES: Record<string, { displayName: string; bio: string; skills: strin
   otto: { displayName: "Otto Lindqvist", bio: "Organizer at Fjord Collective, a Nordic maker community.", skills: ["hardware", "community"], interests: ["arctic", "makers"], experience: "advanced" },
   ada: { displayName: "Ada Admin", bio: "Keeps Hackground running.", skills: ["operations"], interests: [], experience: "expert" },
 };
+
+/** Seed the app at `url`. Returns false (and writes nothing) if it already holds events, so it is safe to call on every start. */
+export async function seed(url: string, opts: { force?: boolean } = {}): Promise<boolean> {
+  URL_ = url;
+  clients.clear();
+  if (!opts.force) {
+    const probe = createClient({ url, session: "bearer", context: false });
+    const { events } = await probe.query(api.events.discover, {});
+    if (events.length > 0) return false;
+  }
+  await main();
+  return true;
+}
 
 async function main() {
   const now = Date.now();
@@ -215,7 +229,10 @@ async function main() {
   console.log("Seeded: Aurora Climate Jam (winners published), Open Data Sprint (live), Northern Lights Hack (registration open), Fjord Internal Ideathon (draft).");
 }
 
-main().catch((e) => {
-  console.error(e instanceof Error ? e.message : e);
-  process.exit(1);
-});
+// Run directly (`node scripts/seed.ts [url]`): seed unconditionally, as before.
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  seed(process.argv[2] ?? "http://localhost:3000", { force: true }).catch((e) => {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  });
+}

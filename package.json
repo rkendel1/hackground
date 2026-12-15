@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "feltkit dev",
+    "dev": "node scripts/dev.mjs",
     "build": "feltkit build",
     "start": "feltkit start",
     "test": "feltkit test",

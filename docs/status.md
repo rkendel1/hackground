@@ -8,7 +8,7 @@ Evidence:
   - `tests/acceptance.test.ts`: the whole lifecycle as real people.
   - `tests/integrity.test.ts`: 14 security and integrity tests.
   - `tests/rules.test.ts`: the shared rules.
-- `node scripts/seed.ts` builds the demo data through the HTTP API as the seeded people.
+- `npm run dev` runs `scripts/dev.mjs`, which seeds an empty state on first start; `node scripts/seed.ts` builds the demo data through the HTTP API as the seeded people.
 - `node scripts/screenshots.mjs`: 42 screens. Each asserts its expected content, no browser errors, and no
   horizontal overflow on a phone.
 
