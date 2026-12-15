@@ -1,234 +1,184 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { useConnectionState, useFeltKit, useMutation, useQueryState, useSession } from "@feltdb/feltkit/react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useFeltKit, useQuery, useSession } from "@feltdb/feltkit/react";
+import { Alert, Button, EmptyState, PageHeader, Shell, TextField, readThemePreference, setThemePreference, useShellState, type ShellNavItem, type ThemePreference } from "@stack-ui/react";
 import { api } from "../feltkit/_generated/api";
 import { can, describe } from "../shared/rules";
-import { ThemeToggle } from "./theme";
-
-type Notice = { tone: "error" | "info"; text: string } | null;
+import { go, useRoute, useToast } from "./lib";
+import { Discover } from "./pages/Discover";
+import { Home } from "./pages/Home";
+import { EventPage } from "./pages/Event";
+import { TeamPage, MyTeams } from "./pages/Teams";
+import { MyChallenges } from "./pages/Challenges";
+import { MySubmissions, SubmissionEditor } from "./pages/Submission";
+import { JudgingHome, JudgeAssignment } from "./pages/Judging";
+import { WinnersCircle } from "./pages/Winners";
+import { StudioHome, StudioEvent, StudioOrg } from "./pages/Studio";
+import { Admin } from "./pages/Admin";
+import { ProfilePage, MyProfile } from "./pages/Profile";
+import { Inbox } from "./pages/Inbox";
 
 export function App() {
-  const { session, signInAsDevUser, signIn, signUp, signOut } = useSession();
-  const live = useConnectionState();
-  const [notice, setNotice] = useState<Notice>(null);
+  const { session, signInAsDevUser, signOut } = useSession();
+  const route = useRoute();
+  const toast = useToast();
+  const shell = useShellState({ remember: true });
+  const [theme, setTheme] = useState<ThemePreference>(() => readThemePreference());
   const principal = session?.principal ?? null;
-  // UI hint only. The server enforces access on every call regardless of what the UI shows.
-  const canWrite = can(session?.permissions ?? [], "tasks.write");
-  const canComplete = can(session?.permissions ?? [], "tasks.complete");
-
-  // In development, sign in as the first dev user so the app works on first load.
-  const tried = useRef(false);
-  useEffect(() => {
-    if (session && !principal && session.devUsers.length && !tried.current) {
-      tried.current = true;
-      void signInAsDevUser(session.devUsers[0]!.id);
-    }
-  }, [session, principal, signInAsDevUser]);
-
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(null), 6000);
-    return () => clearTimeout(timer);
-  }, [notice]);
-
-  const report = (error: unknown) => setNotice({ tone: "error", text: describe(error) });
+  const signedIn = Boolean(principal);
+  const isAdmin = can(session?.permissions ?? [], "platform.admin");
 
   // A link back into the app: a provider sign-in, a password reset, or an e-mail verification.
   const client = useFeltKit();
-  const [resetToken, setResetToken] = useState<string | null>(null);
+  const handled = useRef(false);
   useEffect(() => {
+    if (handled.current) return;
+    handled.current = true;
     void client.handleRedirect().then((r) => {
-      if (r?.kind === "reset") setResetToken(r.token);
-      else if (r?.kind === "verified") setNotice({ tone: "info", text: `${r.email} is verified.` });
-      else if (r?.kind === "error" || r?.kind === "verify-failed") setNotice({ tone: "error", text: r.message });
+      if (r?.kind === "verified") toast({ tone: "info", text: `${r.email} is verified.` });
+      else if (r?.kind === "error" || r?.kind === "verify-failed") toast({ tone: "critical", text: r.message });
     });
-  }, [client]);
+  }, [client, toast]);
 
+  const inbox = useQuery(api.inbox.list, signedIn ? { unread: true } : "skip");
+  const judging = useQuery(api.judging.myAssignments, signedIn ? {} : "skip");
+  const studio = useQuery(api.orgs.mine, signedIn ? {} : "skip");
+  const unread = inbox?.unread ?? 0;
+
+  const section = route.path[0] ?? (signedIn ? "home" : "discover");
+  const nav: ShellNavItem[] = [
+    ...(signedIn ? [{ id: "home", label: "My Events", href: "#/home", icon: "home" as const }] : []),
+    { id: "discover", label: "Discover", href: "#/discover", icon: "globe" },
+    ...(signedIn
+      ? [
+          { id: "teams", label: "Teams", href: "#/teams", icon: "users" as const },
+          { id: "challenges", label: "Challenges", href: "#/challenges", icon: "bolt" as const },
+          { id: "submissions", label: "Submissions", href: "#/submissions", icon: "file" as const },
+        ]
+      : []),
+    ...(judging && judging.length ? [{ id: "judging", label: "Judging", href: "#/judging", icon: "check" as const, meta: String(judging.filter((a) => a.status === "assigned" || a.status === "in_progress").length || "") }] : []),
+    { id: "winners", label: "Winners Circle", href: "#/winners", icon: "layers" },
+    ...(signedIn ? [{ id: "studio", label: "Organizer Studio", href: "#/studio", icon: "dashboard" as const, group: "Organize", ...(studio?.length ? {} : { detail: "Host a hackathon" }) }] : []),
+    ...(isAdmin ? [{ id: "admin", label: "Platform admin", href: "#/admin", icon: "shield" as const, group: "Organize" }] : []),
+  ].map((n) => ({ ...n, current: n.id === section || (section === "e" && n.id === "discover") || (section === "u" && n.id === "teams") }));
+
+  const page = (() => {
+    const [a, b, c] = route.path;
+    switch (section) {
+      case "discover": return <Discover />;
+      case "e": return b ? (c === "team" && route.path[3] ? <TeamPage teamId={route.path[3]} /> : <EventPage slug={b} tab={c ?? "overview"} />) : <Discover />;
+      case "winners": return <WinnersCircle />;
+      case "signin": return <SignInPage />;
+    }
+    if (!signedIn) return session ? <SignInPage reason="Sign in to see this page." /> : null;
+    switch (a ?? "home") {
+      case "home": return <Home />;
+      case "teams": return <MyTeams />;
+      case "challenges": return <MyChallenges />;
+      case "submissions": return <MySubmissions />;
+      case "submit": return b ? <SubmissionEditor teamId={b} /> : <MySubmissions />;
+      case "judging": return b ? <JudgeAssignment assignmentId={b} /> : <JudgingHome />;
+      case "studio": return b === "org" && c ? <StudioOrg organizationId={c} /> : b ? <StudioEvent eventId={b} tab={c ?? "overview"} /> : <StudioHome />;
+      case "admin": return <Admin />;
+      case "profile": return <MyProfile />;
+      case "u": return b ? <ProfilePage userId={b} /> : <MyProfile />;
+      case "inbox": return <Inbox />;
+    }
+    return <EmptyState title="Page not found" body="That address does not match a page." action={<Button label="Go home" onClick={() => go("#/home")} />} />;
+  })();
+
+  const name = principal?.displayName ?? principal?.id ?? "";
   return (
-    <div className="shell">
-      <header className="topbar">
-        <div className="brand">
-          <img className="mark" src="/feltkit-mark.png" width="30" height="30" alt="" />
-          <span className="brand-name">Tasks</span>
-          {session && !session.environment.production && <span className="env">{session.environment.name}</span>}
-        </div>
-        <div className="topbar-right">
-          <span className={`live ${live ? "on" : ""}`} title={live ? "Live: changes from anyone appear here immediately" : "Connecting to the change stream…"}>
-            <span className="dot" /> {live ? "Live" : "Connecting"}
-          </span>
+    <Shell
+      product={{ id: "hackground", name: "Hackground", homeHref: signedIn ? "#/home" : "#/discover", icon: { src: "/hackground-mark.svg" }, accent: { light: "#6d28d9", dark: "#a78bfa" } }}
+      navigation={nav}
+      onNavigate={(h) => {
+        go(h);
+        shell.onNavigationToggle(false);
+      }}
+      {...shell}
+      theme={{ preference: theme, onChange: (p) => setTheme(setThemePreference(p)) }}
+      user={principal ? { name, role: isAdmin ? "Platform admin" : undefined } : null}
+      accountMenu={principal ? [
+        { id: "profile", label: "Profile", href: "#/profile", icon: "user" },
+        { id: "inbox", label: `Notifications${unread ? ` (${unread})` : ""}`, href: "#/inbox", icon: "bell" },
+        { id: "out", label: "Sign out", icon: "sign-out", onSelect: () => void signOut().then(() => go("#/discover")) },
+      ] : []}
+      activityHref={signedIn ? "#/inbox" : undefined}
+      activityLabel={unread ? `${unread} unread notification${unread === 1 ? "" : "s"}` : "Notifications"}
+      activityCurrent={section === "inbox"}
+      actions={
+        <div className="top-actions">
+          {signedIn && unread > 0 && <a className="unread-pill" href="#/inbox" aria-label={`${unread} unread notification${unread === 1 ? "" : "s"}`}>{unread}</a>}
           {session && session.devUsers.length > 0 && (
-            <label className="identity">
-              <span className="sr-only">Signed in as</span>
-              <select
-                value={principal?.id ?? ""}
-                onChange={(e) => (e.target.value ? signInAsDevUser(e.target.value).catch(report) : signOut())}
-                aria-label="Signed in as"
-              >
-                <option value="">Signed out</option>
-                {session.devUsers.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name} · {u.roles.join(", ")}
-                  </option>
-                ))}
+            <label className="dev-switch" title="Development only: act as a seeded person">
+              <span className="sr-only">Act as</span>
+              <select value={principal?.id ?? ""} onChange={(e) => (e.target.value ? void signInAsDevUser(e.target.value).catch((x) => toast({ tone: "critical", text: describe(x) })) : void signOut())}>
+                <option value="">Visitor (signed out)</option>
+                {session.devUsers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </select>
             </label>
           )}
-          {principal && !session?.devUsers.length && (
-            <button className="ghost signout" onClick={() => void signOut().catch(report)} title={principal.displayName ?? principal.id}>
-              Sign out
-            </button>
-          )}
-          <ThemeToggle />
-          {session?.dashboard && (
-            <a className="dashboard-link" href={session.dashboard} target="_blank" rel="noreferrer">
-              Dashboard ↗
-            </a>
-          )}
+          {!signedIn && !session?.devUsers.length && <Button variant="primary" label="Sign in" size="sm" onClick={() => go("#/signin")} />}
         </div>
-      </header>
+      }
+    >
+      <div className="page">{session ? page : null}</div>
+    </Shell>
+  );
+}
 
-      {notice && (
-        <div className={`notice ${notice.tone}`} role="status">
-          {notice.text}
-          <button className="ghost" onClick={() => setNotice(null)} aria-label="Dismiss">
-            ×
-          </button>
-        </div>
-      )}
-
-      {!session ? (
-        <div className="center muted">Connecting…</div>
-      ) : resetToken ? (
-        <div className="center">
-          <div className="card narrow">
-            <ResetForm token={resetToken} onDone={() => (setResetToken(null), setNotice({ tone: "info", text: "Your password is set. Other sessions were signed out." }))} />
+function SignInPage({ reason }: { reason?: string }) {
+  const { session, signInAsDevUser, signIn, signUp } = useSession();
+  const accounts = session?.accounts ?? null;
+  return (
+    <div className="signin">
+      <PageHeader eyebrow="Hackground" title="Make something worth showing." description={reason ?? "Sign in to register for events, build with your team, and submit your project."} />
+      {session && session.devUsers.length > 0 && (
+        <div className="card">
+          <h2>Development people</h2>
+          <p className="muted">This instance runs in development: pick a seeded person to act as.</p>
+          <div className="dev-people">
+            {session.devUsers.map((u) => <Button key={u.id} variant="secondary" label={u.name} onClick={() => void signInAsDevUser(u.id).then(() => go("#/home"))} />)}
           </div>
         </div>
-      ) : !principal ? (
-        <SignedOut
-          devUsers={session.devUsers}
-          accounts={session.accounts ?? null}
-          onDevSignIn={(id) => signInAsDevUser(id).catch(report)}
-          onSignIn={signIn}
-          onSignUp={signUp}
-        />
+      )}
+      {accounts ? (
+        <div className="card"><AccountForm signUpOpen={accounts.signUp} providers={accounts.providers ?? []} onSignIn={signIn} onSignUp={signUp} /></div>
       ) : (
-        <Workspace canWrite={canWrite} canComplete={canComplete} role={principal.roles.join(", ")} onError={report} />
-      )}
-
-      {session && !session.environment.production && (
-        <footer className="footer">
-          Every project, task, and note lives in this app’s single FeltDB instance. Changes made by other people, agents (through AppPort), and services appear here live.
-        </footer>
+        !session?.devUsers.length && <Alert tone="attention">This deployment has no sign-in configured.</Alert>
       )}
     </div>
   );
 }
 
-function SignedOut(props: {
-  devUsers: Array<{ id: string; name: string; roles: string[] }>;
-  accounts: { signUp: boolean; email?: boolean; providers?: Array<{ id: string; name: string }> } | null;
-  onDevSignIn: (id: string) => void;
-  onSignIn: (input: { email: string; password: string }) => Promise<void>;
-  onSignUp: (input: { email: string; password: string; name?: string }) => Promise<void>;
-}) {
-  return (
-    <div className="center">
-      <div className="card narrow">
-        {props.devUsers.length ? (
-          <>
-            <h1>Sign in</h1>
-            <p className="muted">Development identities from feltkit/app.ts:</p>
-            <div className="stack">
-              {props.devUsers.map((u) => (
-                <button key={u.id} className="secondary wide" onClick={() => props.onDevSignIn(u.id)}>
-                  {u.name} <span className="muted">· {u.roles.join(", ")}</span>
-                </button>
-              ))}
-            </div>
-          </>
-        ) : props.accounts ? (
-          <AccountForm signUpOpen={props.accounts.signUp} email={Boolean(props.accounts.email)} providers={props.accounts.providers ?? []} onSignIn={props.onSignIn} onSignUp={props.onSignUp} />
-        ) : (
-          <SessionForm />
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
- * No dev users and no accounts: access is given by whoever operates the deployment (on AppBoundry,
- * `appboundry admin sessions issue --user <id>`). The session they hand over is pasted here; the
- * server decides whether it is valid, and what it may do.
- */
-function SessionForm() {
-  const client = useFeltKit();
-  const [token, setToken] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      client.setToken(token.trim());
-      const session = await client.session();
-      if (!session.principal) {
-        client.setToken(null);
-        setError("That session isn't valid, or it has expired or been revoked. Ask your operator for a new one.");
-      }
-    } catch (err) {
-      client.setToken(null);
-      setError(describe(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <form className="stack" onSubmit={submit}>
-      <h1>Sign in</h1>
-      <p className="muted">Access to this app is given by its operator. Paste the session they issued you.</p>
-      <label className="field">
-        <span>Session</span>
-        <input type="password" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} placeholder="abs_…" required autoFocus />
-      </label>
-      {error && <p className="error-text" role="alert">{error}</p>}
-      <button className="wide" type="submit" disabled={busy || !token.trim()}>{busy ? "Signing in…" : "Sign in"}</button>
-    </form>
-  );
-}
-
-/** Sign in to an existing account, or create one (auth.accounts in feltkit/app.ts). */
 function AccountForm(props: {
   signUpOpen: boolean;
-  /** The app sends account e-mail (auth.accounts.email): offer "forgot password". */
-  email: boolean;
   providers: Array<{ id: string; name: string }>;
-  onSignIn: (input: { email: string; password: string }) => Promise<void>;
-  onSignUp: (input: { email: string; password: string; name?: string }) => Promise<void>;
+  onSignIn: (input: { email: string; password: string }) => Promise<unknown>;
+  onSignUp: (input: { email: string; password: string; name?: string }) => Promise<unknown>;
 }) {
   const client = useFeltKit();
-  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
+  const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const creating = mode === "signup";
-  const forgot = mode === "forgot";
-  const go = (next: typeof mode) => (setMode(next), setError(null), setInfo(null));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setInfo(null);
     setBusy(true);
     try {
-      if (forgot) setInfo((await client.requestPasswordReset(email)).message);
-      else if (creating) {
+      if (creating) {
         await props.onSignUp({ email, password, ...(name.trim() ? { name: name.trim() } : {}) });
-        if (!client.tokens.get()) setInfo("Check your e-mail: open the link we sent to verify your address, then sign in.");
-      } else await props.onSignIn({ email, password });
+        if (!client.tokens.get()) setInfo("Check your e-mail to verify your address, then sign in.");
+        else go("#/profile");
+      } else {
+        await props.onSignIn({ email, password });
+        go("#/home");
+      }
     } catch (err) {
       setError(describe(err));
     } finally {
@@ -237,321 +187,18 @@ function AccountForm(props: {
   };
   return (
     <form className="stack" onSubmit={submit}>
-      <h1>{forgot ? "Reset your password" : creating ? "Create your account" : "Sign in"}</h1>
-      {!forgot &&
-        props.providers.map((p) => (
-          <button key={p.id} type="button" className="secondary wide" onClick={() => client.signInWith(p.id)}>
-            Continue with {p.name}
-          </button>
-        ))}
-      {!forgot && props.providers.length > 0 && <p className="muted small-text">or with your e-mail address</p>}
-      {creating && <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" aria-label="Name" autoComplete="name" />}
-      <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-mail" aria-label="E-mail" autoComplete="email" required />
-      {!forgot && (
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder={creating ? "Password (12+ characters)" : "Password"}
-          aria-label="Password"
-          autoComplete={creating ? "new-password" : "current-password"}
-          minLength={creating ? 12 : undefined}
-          required
-        />
-      )}
-      {error && <p className="error-text">{error}</p>}
-      {info && <p className="muted">{info}</p>}
-      <button type="submit" disabled={busy || !email || (!forgot && !password)}>
-        {busy ? "One moment…" : forgot ? "Send reset link" : creating ? "Create account" : "Sign in"}
-      </button>
-      {mode === "signin" && props.email && (
-        <p className="muted small-text">
-          <button type="button" className="link" onClick={() => go("forgot")}>
-            Forgot your password?
-          </button>
-        </p>
-      )}
-      {(props.signUpOpen || forgot) && (
-        <p className="muted small-text">
-          {forgot ? "Remembered it? " : creating ? "Already have an account? " : "New here? "}
-          <button type="button" className="link" onClick={() => go(creating || forgot ? "signin" : "signup")}>
-            {creating || forgot ? "Sign in" : "Create an account"}
-          </button>
-        </p>
-      )}
+      <h2>{creating ? "Create your account" : "Sign in with e-mail"}</h2>
+      {props.providers.map((p) => <Button key={p.id} variant="secondary" label={`Continue with ${p.name}`} onClick={() => client.signInWith(p.id)} />)}
+      {creating && <TextField label="Name" value={name} onChange={setName} autocomplete="name" />}
+      <TextField label="E-mail" type="email" value={email} onChange={setEmail} autocomplete="email" required />
+      <TextField label="Password" type="password" value={password} onChange={setPassword} autocomplete={creating ? "new-password" : "current-password"} hint={creating ? "At least 12 characters." : undefined} required />
+      {error && <Alert tone="critical">{error}</Alert>}
+      {info && <Alert tone="info">{info}</Alert>}
+      <div className="row">
+        <Button variant="primary" type="submit" label={creating ? "Create account" : "Sign in"} busy={busy} />
+        {props.signUpOpen && <Button variant="ghost" label={creating ? "I have an account" : "Create an account"} onClick={() => setCreating(!creating)} />}
+      </div>
     </form>
   );
 }
 
-/** A password reset link opened: choose a new password. */
-function ResetForm({ token, onDone }: { token: string; onDone: () => void }) {
-  const client = useFeltKit();
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      await client.resetPassword(token, password);
-      onDone();
-    } catch (err) {
-      setError(describe(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <form className="stack" onSubmit={submit}>
-      <h1>Choose a new password</h1>
-      <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="New password (12+ characters)" aria-label="New password" autoComplete="new-password" minLength={12} required />
-      {error && <p className="error-text">{error}</p>}
-      <button type="submit" disabled={busy || !password}>
-        {busy ? "One moment…" : "Set password and sign in"}
-      </button>
-    </form>
-  );
-}
-
-function Workspace({ canWrite, canComplete, role, onError }: { canWrite: boolean; canComplete: boolean; role: string; onError: (e: unknown) => void }) {
-  const projects = useQueryState(api.projects.list);
-  const [selected, setSelected] = useState<string | null>(null);
-  const createProject = useMutation(api.projects.create);
-  const [name, setName] = useState("");
-
-  const list = projects.data ?? [];
-  const current = useMemo(() => list.find((p) => p.id === selected) ?? list[0] ?? null, [list, selected]);
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!name.trim()) return;
-    try {
-      const id = await createProject({ name });
-      setName("");
-      setSelected(id);
-    } catch (error) {
-      onError(error);
-    }
-  };
-
-  if (projects.isLoading && !projects.data) return <div className="center muted">Loading projects…</div>;
-  if (projects.error && !projects.data) return <div className="center"><div className="card narrow error-text">{describe(projects.error)}</div></div>;
-
-  return (
-    <div className="workspace">
-      <aside className="sidebar" aria-label="Projects">
-        <div className="sidebar-title">Projects</div>
-        <nav>
-          {list.map((p) => (
-            <button key={p.id} className={`project ${current?.id === p.id ? "active" : ""}`} onClick={() => setSelected(p.id)}>
-              <span className="project-name">{p.name}</span>
-              <span className="count" title={`${p.open} open, ${p.done} done`}>
-                {p.open}
-              </span>
-            </button>
-          ))}
-        </nav>
-        {canWrite && (
-          <form onSubmit={submit} className="new-project">
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New project" aria-label="New project name" maxLength={80} />
-          </form>
-        )}
-        {!canWrite && <p className="hint">You’re signed in as a {role}. Viewers can read everything but change nothing.</p>}
-      </aside>
-      <main className="main">
-        {current ? (
-          <ProjectView key={current.id} project={current} canWrite={canWrite} canComplete={canComplete} onError={onError} />
-        ) : (
-          <div className="empty">
-            <h1>Start your first project</h1>
-            <p className="muted">Projects hold tasks. Name one in the sidebar{canWrite ? "" : " (sign in as a member)"} to begin.</p>
-            {canWrite && (
-              <form onSubmit={submit} className="inline-form">
-                <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Launch plan" aria-label="Project name" />
-                <button className="primary" type="submit" disabled={!name.trim()}>
-                  Create project
-                </button>
-              </form>
-            )}
-          </div>
-        )}
-      </main>
-    </div>
-  );
-}
-
-type Project = { id: string; name: string; open: number; done: number };
-
-function ProjectView({ project, canWrite, canComplete, onError }: { project: Project; canWrite: boolean; canComplete: boolean; onError: (e: unknown) => void }) {
-  const tasks = useQueryState(api.tasks.list, { projectId: project.id });
-  const create = useMutation(api.tasks.create);
-  const [title, setTitle] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [openTask, setOpenTask] = useState<string | null>(null);
-
-  const add = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!title.trim()) return;
-    setBusy(true);
-    try {
-      await create({ projectId: project.id, title });
-      setTitle("");
-    } catch (error) {
-      onError(error);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const items = tasks.data ?? [];
-  const open = items.filter((t) => !t.done).length;
-  return (
-    <section aria-label={project.name}>
-      <div className="project-header">
-        <h1>{project.name}</h1>
-        <span className="muted">
-          {open} open · {items.length - open} done
-        </span>
-      </div>
-      {canWrite && (
-        <form onSubmit={add} className="add-task">
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Add a task and press Enter" aria-label="New task" maxLength={200} disabled={busy} />
-        </form>
-      )}
-      {tasks.isLoading && !tasks.data ? (
-        <p className="muted pad">Loading tasks…</p>
-      ) : items.length === 0 ? (
-        <div className="empty small">
-          <p>No tasks yet.</p>
-          <p className="muted">{canWrite ? "Add one above." : "A member can add tasks."}</p>
-        </div>
-      ) : (
-        <ul className="tasks">
-          {items.map((task) => (
-            <TaskRow key={task.id} task={task} canWrite={canWrite} canComplete={canComplete} open={openTask === task.id} onToggleOpen={() => setOpenTask(openTask === task.id ? null : task.id)} onError={onError} />
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-type Task = { id: string; title: string; details?: string; done: boolean; createdBy: string; completedBy?: string };
-
-function TaskRow({ task, canWrite, canComplete, open, onToggleOpen, onError }: { task: Task; canWrite: boolean; canComplete: boolean; open: boolean; onToggleOpen: () => void; onError: (e: unknown) => void }) {
-  const setDone = useMutation(api.tasks.setDone);
-  const update = useMutation(api.tasks.update);
-  const remove = useMutation(api.tasks.remove);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(task.title);
-  const [details, setDetails] = useState(task.details ?? "");
-
-  useEffect(() => setDraft(task.title), [task.title]);
-  useEffect(() => setDetails(task.details ?? ""), [task.details]);
-
-  const save = async () => {
-    setEditing(false);
-    if (draft.trim() && draft.trim() !== task.title) await update({ id: task.id, title: draft }).catch(onError);
-    else setDraft(task.title);
-  };
-
-  return (
-    <li className={`task ${task.done ? "done" : ""} ${open ? "open" : ""}`}>
-      <div className="task-row">
-        <input type="checkbox" checked={task.done} disabled={!canComplete} onChange={(e) => setDone({ id: task.id, done: e.target.checked }).catch(onError)} aria-label={task.done ? "Reopen task" : "Complete task"} />
-        {editing ? (
-          <input
-            className="title-input"
-            value={draft}
-            autoFocus
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={save}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void save();
-              if (e.key === "Escape") {
-                setDraft(task.title);
-                setEditing(false);
-              }
-            }}
-            aria-label="Task title"
-          />
-        ) : (
-          <button className="title" onClick={onToggleOpen} onDoubleClick={() => canWrite && setEditing(true)} aria-expanded={open}>
-            {task.title}
-          </button>
-        )}
-        <span className="by muted">{task.done && task.completedBy ? `done by ${task.completedBy}` : task.createdBy}</span>
-        {canWrite && !editing && (
-          <button className="ghost icon" onClick={() => setEditing(true)} aria-label="Rename task" title="Rename">
-            ✎
-          </button>
-        )}
-      </div>
-      {open && (
-        <div className="task-detail">
-          <label className="field">
-            <span>Details</span>
-            <textarea
-              value={details}
-              onChange={(e) => setDetails(e.target.value)}
-              onBlur={() => details !== (task.details ?? "") && update({ id: task.id, details }).catch(onError)}
-              placeholder={canWrite ? "Add details…" : "No details"}
-              readOnly={!canWrite}
-              rows={3}
-              maxLength={4000}
-            />
-          </label>
-          <Notes taskId={task.id} canWrite={canWrite} onError={onError} />
-          {canWrite && (
-            <div className="row-end">
-              <button className="danger-link" onClick={() => remove({ id: task.id }).catch(onError)}>
-                Delete task
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-    </li>
-  );
-}
-
-function Notes({ taskId, canWrite, onError }: { taskId: string; canWrite: boolean; onError: (e: unknown) => void }) {
-  const notes = useQueryState(api.tasks.notes, { taskId });
-  const addNote = useMutation(api.tasks.addNote);
-  const [text, setText] = useState("");
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!text.trim()) return;
-    try {
-      await addNote({ taskId, text });
-      setText("");
-    } catch (error) {
-      onError(error);
-    }
-  };
-  return (
-    <div className="notes">
-      <div className="notes-title">
-        Notes <span className="muted">· stored by AppPort Services Files</span>
-      </div>
-      {(notes.data ?? []).map((n) => (
-        <div className="note" key={n.id}>
-          <div className="note-meta muted">
-            {n.author} · {new Date(n.createdAt).toLocaleString()}
-          </div>
-          <div className="note-text">{n.text}</div>
-        </div>
-      ))}
-      {notes.data?.length === 0 && <p className="muted small-text">No notes yet.</p>}
-      {canWrite && (
-        <form onSubmit={submit} className="note-form">
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Leave a note" aria-label="New note" maxLength={8000} />
-          <button className="secondary" type="submit" disabled={!text.trim()}>
-            Add
-          </button>
-        </form>
-      )}
-    </div>
-  );
-}

@@ -1,13 +1,12 @@
 import { fail, s } from "@feltdb/feltkit";
 import {
   app, events, organizations, eventMemberships, milestones, tracks, registrations, teams, teamMemberships, submissions,
-  challenges, judges, judgeAssignments, evaluations, announcements, audit, CHALLENGE_TYPES as _CT,
+  challenges, judges, judgeAssignments, evaluations, announcements, audit,
 } from "./app.js";
-import { me, requireOrg, viewEvent, requireOrganizer, requireStaff, eventAccess, orgRole, isPlatformAdmin } from "./_access.js";
+import { me, requireOrg, viewEvent, requireOrganizer, requireStaff } from "./_access.js";
 import { clean, cleanList, safeUrl, defined, record, sha256Hex, storeBlob } from "./_util.js";
 import { namesOf, ensureProfile } from "./_people.js";
 import { canTransition, scheduleProblems, STATUS_LABEL, type EventStatus } from "../shared/lifecycle.js";
-void _CT;
 
 const SLUG = "^[a-z0-9]+(?:-[a-z0-9]+)*$";
 const link = s.object({ label: s.string({ minLength: 1, maxLength: 120 }), url: s.string({ minLength: 1, maxLength: 500 }) });
@@ -461,4 +460,3 @@ export const history = app.query({
   },
 });
 
-void eventAccess; void orgRole; void isPlatformAdmin;

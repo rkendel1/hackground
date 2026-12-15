@@ -144,7 +144,7 @@ export const available = app.query({
       const score = wanted.length * 3 + fresh.length + (p ? levels[p.experience] * 0.5 : 0);
       out.push({ userId: r.userId, displayName: p?.displayName ?? r.userId, skills, interests: p?.interests ?? [], experience: p?.experience ?? null, avatarBlobId: p?.avatarBlobId ?? null, match: { score, wanted: skills.filter((k) => desired.has(k.toLowerCase())) } });
     }
-    out.sort((a, b) => b.match.score - a.match.score || a.displayName.localeCompare(b.displayName));
+    out.sort((a, b) => b.match.score - a.match.score || (a.displayName < b.displayName ? -1 : a.displayName > b.displayName ? 1 : 0));
     return out;
   },
 });

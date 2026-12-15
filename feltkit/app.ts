@@ -12,6 +12,9 @@
  * mentors belong to events, not to the organizing workspace (docs/architecture.md, "Why not FeltKit workspaces").
  */
 import { feltkit, s } from "@feltdb/feltkit";
+import { CHALLENGE_TYPES, AWARD_KINDS } from "../shared/catalog.js";
+
+export { CHALLENGE_TYPES, AWARD_KINDS };
 
 export const app = feltkit({
   name: "hackground",
@@ -22,7 +25,7 @@ export const app = feltkit({
     // jobs.create/execute: an organizer's scheduled announcement is released by a job that runs as them.
     member: ["hackground.use", "notifications.read", "notifications.update", "jobs.create", "jobs.execute"],
     // Platform administrators: moderation and platform analytics, plus Studio's service configuration.
-    admin: ["platform.*", "configuration.*", "intelligence.*", "credential.*", "feltkit.operations.*", "jobs.*"],
+    admin: ["platform.*", "configuration.*", "credential.*", "feltkit.operations.*", "jobs.*"],
   },
   auth: {
     accounts: { roles: ["member"] },
@@ -51,7 +54,6 @@ export const app = feltkit({
     },
     configuration: true,
     jobs: { handlers: { "announcement.release": "announcements:release" } },
-    intelligence: true,
   },
 });
 
@@ -249,7 +251,6 @@ export const tracks = app.collection(
   { unique: [["eventId", "name"]] },
 );
 
-export const CHALLENGE_TYPES = ["open_innovation", "problem_statement", "sponsor", "technical", "ai_agents", "social_impact", "industry"] as const;
 
 export const challenges = app.collection(
   "challenges",
@@ -603,7 +604,6 @@ export const evaluationScores = app.collection(
 
 // ---------------------------------------------------------------- results
 
-export const AWARD_KINDS = ["overall", "place", "track", "challenge", "sponsor", "peoples_choice", "honorable_mention", "special"] as const;
 
 export const awards = app.collection(
   "awards",

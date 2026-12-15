@@ -9,8 +9,9 @@
     "noEmit": true,
     "skipLibCheck": true,
     "isolatedModules": true,
+    "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "feltkit", "tests", "vite.config.ts"]
+  "include": ["src", "feltkit", "shared", "tests", "scripts", "vite.config.ts"]
 }

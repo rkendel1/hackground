@@ -334,7 +334,7 @@ async function teamSummary(ctx: Ctx, team: NonNullable<Awaited<ReturnType<typeof
     visibility: team.visibility, lookingForMembers: team.lookingForMembers, desiredSkills: team.desiredSkills, status: team.status, solo: team.solo,
     leaderId: team.leaderId, challenge: ch ? { id: ch.id, title: ch.title } : null,
     members: members.map((m) => ({ userId: m.userId, name: names[m.userId]!, role: m.role, joinedAt: m.joinedAt })),
-    skills: [...skills], submissionStatus: sub?.status ?? "none",
+    skills: [...skills], submissionStatus: (sub?.status ?? "none") as typeof sub.status | "none",
   };
 }
 

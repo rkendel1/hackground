@@ -32,6 +32,7 @@ export const addJudge = app.mutation({
   args: { eventId: s.string(), userId: s.string({ minLength: 1 }), panel: s.optional(s.string({ maxLength: 80 })), trackIds: s.array(s.string()) },
   handler: async (ctx, a) => {
     const { event } = await requireOrganizer(ctx, a.eventId);
+    if (event.resultsFinalizedAt) fail("FAILED_PRECONDITION", "Results are finalized; judging setup can no longer change.");
     const [r] = await ctx.db.find(registrations, { eventId: a.eventId, userId: a.userId }, { limit: 1 });
     if (r && r.status !== "withdrawn" && r.status !== "rejected") fail("FAILED_PRECONDITION", "This person is registered as a participant; a participant cannot judge the same event.");
     const [j] = await ctx.db.find(judges, { eventId: a.eventId, userId: a.userId }, { limit: 1 });
@@ -49,7 +50,8 @@ export const removeJudge = app.mutation({
   handler: async (ctx, { judgeId }) => {
     const j = await ctx.db.get(judges, judgeId);
     if (!j) fail("NOT_FOUND", "No such judge.");
-    await requireOrganizer(ctx, j.eventId);
+    const { event } = await requireOrganizer(ctx, j.eventId);
+    if (event.resultsFinalizedAt) fail("FAILED_PRECONDITION", "Results are finalized; judging setup can no longer change.");
     await ctx.db.patch(judges, judgeId, { status: "removed" });
     // Submitted evaluations stay (they are evidence); unfinished assignments end.
     for (const a of await ctx.db.find(judgeAssignments, { judgeUserId: j.userId })) {
@@ -139,7 +141,8 @@ export const createRound = app.mutation({
   access: "hackground.use",
   args: { eventId: s.string(), name: s.string({ minLength: 1, maxLength: 80 }), minJudgesPerSubmission: s.integer({ minimum: 1, maximum: 20 }), tieBreakCriterionId: s.optional(s.string()), minimumScore: s.optional(s.number({ minimum: 0, maximum: 100 })) },
   handler: async (ctx, a) => {
-    await requireOrganizer(ctx, a.eventId);
+    const { event } = await requireOrganizer(ctx, a.eventId);
+    if (event.resultsFinalizedAt) fail("FAILED_PRECONDITION", "Results are finalized; judging setup can no longer change.");
     const r = await rubricOf(ctx, a.eventId);
     if (!r) fail("FAILED_PRECONDITION", "Define the rubric before creating a judging round.");
     if (a.tieBreakCriterionId && !r.criteria.some((c) => c.id === a.tieBreakCriterionId)) fail("NOT_FOUND", "No such criterion in the rubric.");

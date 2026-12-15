@@ -197,6 +197,10 @@ test("results can be finalized and published only by the event's organizers, in 
     await rejects(x.organizer.mutation(api.results.setWinner, { awardId, teamId: x.teamB }), "FAILED_PRECONDITION", /finalized/);
     const [ja] = await person(t, "jules").query(api.judging.myAssignments);
     await rejects(x.organizer.mutation(api.judging.requestCorrection, { evaluationId: ja!.evaluation!.id, reason: "late" }), "FAILED_PRECONDITION");
+    // Finalized results freeze the judging setup too.
+    await rejects(x.organizer.mutation(api.judging.addJudge, { eventId: x.eventId, userId: "otto", trackIds: [] }), "FAILED_PRECONDITION", /finalized/);
+    await rejects(x.organizer.mutation(api.judging.removeJudge, { judgeId: (await x.organizer.query(api.judging.listJudges, { eventId: x.eventId }))[0]!.id }), "FAILED_PRECONDITION", /finalized/);
+    await rejects(x.organizer.mutation(api.judging.createRound, { eventId: x.eventId, name: "Late", minJudgesPerSubmission: 1 }), "FAILED_PRECONDITION", /finalized/);
     assert.equal((await t.query(api.results.forEvent, { eventId: x.eventId })).published, false, "not public until published");
     await x.organizer.mutation(api.results.publish, { eventId: x.eventId });
     const pub = await t.query(api.results.forEvent, { eventId: x.eventId });
